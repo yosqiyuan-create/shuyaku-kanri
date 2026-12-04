@@ -92,11 +92,15 @@ input.invalid{border-color:var(--danger)!important;background:#fff3f3!important}
 .parts{margin-top:6px;display:flex;flex-direction:column;gap:4px}
 .part{display:flex;align-items:center;gap:4px}
 .part .pidx{color:var(--muted);font-size:12px;width:18px;text-align:right}
-.part input.qty{width:60px;border:1px solid #dde3ea;background:#fff}
+.part input.qty{width:80px;border:1px solid #dde3ea;background:#fff}
 .part .unit{font-size:13px;color:var(--muted)}
 .x{border:none;background:none;color:var(--danger);font-size:18px;padding:2px 6px;line-height:1}
 .remain{font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
 .remain.neg{color:var(--danger)}
+.psum{font-size:14px;margin-top:2px;padding:4px 8px;background:#fff8e1;border-radius:6px;display:inline-block}
+.psum b{font-size:16px}
+.psum.neg b{color:var(--danger)}
+.psum.zero b{color:var(--ok)}
 .remain small{display:block;font-size:11px;font-weight:400;color:var(--danger)}
 input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:pointer}
 .empty-msg{padding:28px;text-align:center;color:var(--muted)}
@@ -165,7 +169,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.9</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.0</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -284,7 +288,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.9';
+var APP_VERSION = '2.0';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','BZ','LAN','HID','FD'];
 /* 古い版（v1.8 まで）の B / Z は BZ にまとめる */
@@ -562,11 +566,23 @@ function buildRow(r){
 
   // 7. 残り（先に作る）
   var remainTd = h('td', { class: 'c' });
+  var psum = h('div', { class: 'psum' });   // 分納欄のすぐ下に出す「納品計・残り」
   function refreshRemain(){
     remainTd.textContent = '';
     if (!r.bunno) return;
     var rem = remainOf(r);
-    if (rem == null) { remainTd.appendChild(h('span', { class: 'note', text: '－' })); return; }
+    var total = partsSum(r);
+    psum.textContent = '';
+    if (rem == null) {
+      psum.className = 'psum';
+      psum.appendChild(document.createTextNode('納品計 ' + total + ' 本　※本数を入れると残りが出ます'));
+      remainTd.appendChild(h('span', { class: 'note', text: '本数未入力' }));
+      return;
+    }
+    psum.className = 'psum' + (rem < 0 ? ' neg' : rem === 0 ? ' zero' : '');
+    psum.appendChild(document.createTextNode('納品計 ' + total + ' 本／残り '));
+    psum.appendChild(h('b', { text: String(rem) }));
+    psum.appendChild(document.createTextNode(' 本'));
     var sp = h('span', { class: 'remain' + (rem < 0 ? ' neg' : ''), text: String(rem) });
     if (rem < 0) sp.appendChild(h('small', { text: '本数を超えています' }));
     remainTd.appendChild(sp);
@@ -586,18 +602,25 @@ function buildRow(r){
   var partsBox = h('div', { class: 'parts' });
   var tog = h('button', { type: 'button', class: 'toggle' + (r.bunno ? ' on' : ''), text: r.bunno ? '分納あり' : '分納なし' });
   tog.addEventListener('click', function(){
-    r.bunno = !r.bunno; touched(r);
+    r.bunno = !r.bunno;
+    if (r.bunno && !r.parts.length) r.parts.push({ id: uid(), date: todayISO(), qty: '' });   // すぐ納品本数を入れられるように1件目を出す
+    if (!r.bunno) r.parts = r.parts.filter(function(x){ return x.qty !== ''; });            // 何も入れていない記録は消す
+    touched(r);
     tog.className = 'toggle' + (r.bunno ? ' on' : '');
     tog.textContent = r.bunno ? '分納あり' : '分納なし';
     renderParts(); refreshRemain();
-    if (r.bunno) checkKanno(r);
+    if (r.bunno) {
+      var first = partsBox.querySelector('input.qty');
+      if (first && first.value === '') first.focus();
+      checkKanno(r);
+    }
   });
   function renderParts(){
     partsBox.textContent = '';
     partsBox.style.display = r.bunno ? '' : 'none';
     if (!r.bunno) return;
     r.parts.forEach(function(p, i){
-      var pq = h('input', { class: 'cell qty', type: 'text', inputmode: 'numeric', placeholder: '本数', value: p.qty === '' ? '' : String(p.qty), autocomplete: 'off', 'aria-label': '分納の本数' });
+      var pq = h('input', { class: 'cell qty', type: 'text', inputmode: 'numeric', placeholder: '納品本数', value: p.qty === '' ? '' : String(p.qty), autocomplete: 'off', 'aria-label': '分納の本数' });
       pq.addEventListener('input', function(){
         var v = digits(pq.value, 7);
         if (v !== pq.value) pq.value = v;
@@ -623,6 +646,7 @@ function buildRow(r){
       var ins = partsBox.querySelectorAll('input.qty');
       if (ins.length) ins[ins.length-1].focus();
     });
+    partsBox.appendChild(psum);
     partsBox.appendChild(h('div', null, add));
   }
   bunTd.appendChild(tog);
