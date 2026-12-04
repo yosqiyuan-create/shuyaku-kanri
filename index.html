@@ -137,6 +137,13 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 .manual{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .manual input{flex:1;min-width:150px;border:1px solid var(--line);border-radius:6px;padding:7px 8px}
 .manual .err{color:var(--danger);font-size:13px;width:100%}
+/* 確認ダイアログ（アプリ内） */
+.askmodal{width:420px}
+.askmodal .msg{white-space:pre-wrap;font-size:16px;line-height:1.6;margin:0}
+.askmodal .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.askmodal .acts button{min-height:50px;font-size:17px;border-radius:10px;touch-action:manipulation}
+.askmodal .acts.one{grid-template-columns:1fr}
+#askOverlay{z-index:150}
 /* エラー */
 .errmodal{width:640px}
 .errmodal textarea{width:100%;height:240px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre;background:#fafafa}
@@ -157,7 +164,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.6</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.7</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -242,6 +249,18 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
   </div>
 </div>
 
+<!-- 確認（アプリ内のダイアログ。iPhone のホーム画面アプリでも押せるように標準の confirm は使わない） -->
+<div class="overlay" id="askOverlay">
+  <div class="modal askmodal" role="alertdialog" aria-modal="true">
+    <h2 id="askTitle">確認</h2>
+    <div class="body"><p class="msg" id="askMsg"></p></div>
+    <div class="acts" id="askActs">
+      <button class="btn" id="askCancel" type="button">キャンセル</button>
+      <button class="btn primary" id="askOk" type="button">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- エラー -->
 <div class="overlay" id="errOverlay">
   <div class="modal errmodal" role="alertdialog" aria-modal="true">
@@ -264,7 +283,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.6';
+var APP_VERSION = '1.7';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','B','Z','LAN','HID','FD'];
 var WD = ['日','月','火','水','木','金','土'];
@@ -568,9 +587,10 @@ function buildRow(r){
       pq.addEventListener('change', function(){ checkKanno(r); });
       var del = h('button', { type: 'button', class: 'x', title: 'この分納を削除', text: '✕' });
       del.addEventListener('click', function(){
-        if (!confirm('この分納の記録を削除しますか？')) return;
-        r.parts = r.parts.filter(function(x){ return x !== p; });
-        save(); renderParts(); refreshRemain();
+        askConfirm('この分納の記録を削除しますか？', function(){
+          r.parts = r.parts.filter(function(x){ return x !== p; });
+          save(); renderParts(); refreshRemain();
+        }, { ok: '削除する', danger: true });
       });
       partsBox.appendChild(h('div', { class: 'part' },
         h('span', { class: 'pidx', text: (i+1) + '.' }),
@@ -604,9 +624,10 @@ function buildRow(r){
   var delBtn = h('button', { type: 'button', class: 'btn danger sm rowbtn', text: '削除' });
   delBtn.addEventListener('click', function(){
     var label = r.no ? ('番号 ' + r.no + ' の行') : 'この行';
-    if (!confirm(label + 'を削除しますか？（完了リストには移りません）')) return;
-    state.rows = state.rows.filter(function(x){ return x !== r; });
-    save(); renderMain();
+    askConfirm(label + 'を削除しますか？\n（完了リストには移りません）', function(){
+      state.rows = state.rows.filter(function(x){ return x !== r; });
+      save(); renderMain();
+    }, { ok: '削除する', danger: true });
   });
 
   tr.appendChild(h('td', { class: 'stick' }, noIn));
@@ -692,8 +713,9 @@ function renderDone(){
     );
     var back = h('button', { type: 'button', class: 'btn sm', text: 'メイン表に戻す' });
     back.addEventListener('click', function(){
-      if (!confirm((r.no ? '番号 ' + r.no + ' ' : '') + 'をメイン表に戻しますか？')) return;
-      restoreRow(r, state.rows.length);
+      askConfirm((r.no ? '番号 ' + r.no + ' ' : '') + 'をメイン表に戻しますか？', function(){
+        restoreRow(r, state.rows.length);
+      }, { ok: '戻す' });
     });
     box.appendChild(h('div', { class: 'card', 'data-id': r.id },
       h('div', { class: 'top' },
@@ -756,10 +778,11 @@ qIn.addEventListener('input', function(){
 document.getElementById('qClear').addEventListener('click', function(){ qIn.value = ''; applySearch(); qIn.focus(); });
 document.getElementById('btnClear').onclick = function(){
   if (!state.done.length) { toast('完了リストは空です'); return; }
-  if (!confirm('完了リストの ' + state.done.length + ' 件をすべて消します。元に戻せません。よろしいですか？')) return;
-  state.done = [];
-  save(); renderDone();
-  toast('完了リストをクリアしました');
+  askConfirm('完了リストの ' + state.done.length + ' 件をすべて消します。\n元に戻せません。よろしいですか？', function(){
+    state.done = [];
+    save(); renderDone();
+    toast('完了リストをクリアしました');
+  }, { title: 'クリアの確認', ok: 'すべて消す', danger: true });
 };
 
 /* ========== タブ ========== */
@@ -831,6 +854,36 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'Escape') { if (calOverlay.classList.contains('show')) closeCal(); else errOverlay.classList.remove('show'); }
 });
 
+/* ========== 確認ダイアログ ========== */
+var askOverlay = document.getElementById('askOverlay');
+var askOkFn = null;
+function askConfirm(msg, onOk, opt){
+  opt = opt || {};
+  document.getElementById('askTitle').textContent = opt.title || '確認';
+  document.getElementById('askMsg').textContent = msg;
+  var okB = document.getElementById('askOk'), cB = document.getElementById('askCancel');
+  okB.textContent = opt.ok || 'OK';
+  okB.className = 'btn ' + (opt.danger ? 'danger' : 'primary');
+  okB.disabled = false;
+  cB.style.display = opt.noCancel ? 'none' : '';
+  document.getElementById('askActs').classList.toggle('one', !!opt.noCancel);
+  askOkFn = onOk || null;
+  askOverlay.classList.add('show');
+  setTimeout(function(){ try { okB.focus(); } catch(e) {} }, 30);
+}
+function askClose(){ askOverlay.classList.remove('show'); askOkFn = null; }
+document.getElementById('askOk').addEventListener('click', function(){
+  var fn = askOkFn; askClose();
+  if (fn) { try { fn(); } catch(e) { showError('処理中にエラーが発生しました', e); } }
+});
+document.getElementById('askCancel').addEventListener('click', askClose);
+askOverlay.addEventListener('click', function(e){ if (e.target === askOverlay && document.getElementById('askCancel').style.display !== 'none') askClose(); });
+document.addEventListener('keydown', function(e){
+  if (!askOverlay.classList.contains('show')) return;
+  if (e.key === 'Escape') askClose();
+  else if (e.key === 'Enter') { e.preventDefault(); document.getElementById('askOk').click(); }
+});
+
 /* ========== トースト ========== */
 var toastTimer = null;
 function toast(msg, undo){
@@ -876,10 +929,11 @@ fileImport.addEventListener('change', function(){
       return;
     }
     var nd = normalize(src);
-    if (!confirm('読み込むと、今のデータ（メイン表 ' + filledRows().length + ' 件・完了リスト ' + state.done.length + ' 件）が\nファイルの内容（メイン表 ' + nd.rows.length + ' 件・完了リスト ' + nd.done.length + ' 件）に置き換わります。\nよろしいですか？')) return;
-    state = nd;
-    save(); renderMain(); renderDone();
-    toast('読み込みました');
+    askConfirm('読み込むと、今のデータ（メイン表 ' + filledRows().length + ' 件・完了リスト ' + state.done.length + ' 件）が\nファイルの内容（メイン表 ' + nd.rows.length + ' 件・完了リスト ' + nd.done.length + ' 件）に置き換わります。\nよろしいですか？', function(){
+      state = nd;
+      save(); renderMain(); renderDone();
+      toast('読み込みました');
+    }, { title: '読み込みの確認', ok: '置き換える' });
   };
   rd.readAsText(f, 'utf-8');
 });
@@ -892,6 +946,15 @@ function cmpVer(a, b){
     if (p !== q) return p > q ? 1 : -1;
   }
   return 0;
+}
+/* 新しい版を読み込む（キャッシュを避けるため URL に時刻を付ける） */
+function reloadApp(ver){
+  save();
+  toast('更新しています…');
+  var url = location.pathname + '?' + (ver ? 'v=' + encodeURIComponent(ver) + '&' : '') + 't=' + Date.now();
+  setTimeout(function(){
+    try { location.href = url; } catch(e) { showError('再読み込みに失敗しました', e); }
+  }, 150);
 }
 document.getElementById('btnUpdate').onclick = function(){
   var btn = this;
@@ -910,9 +973,9 @@ document.getElementById('btnUpdate').onclick = function(){
       if (!latest) throw new Error('version.json に version がありません\n内容: ' + text.slice(0, 200));
       if (cmpVer(latest, APP_VERSION) > 0) {
         var msg = '新しい版 v' + latest + ' があります（今は v' + APP_VERSION + '）。' + (info.notes ? '\n\n' + info.notes : '') + '\n\n更新しますか？（データは消えません）';
-        if (confirm(msg)) location.replace(location.pathname + '?v=' + encodeURIComponent(latest) + '&t=' + Date.now() + location.hash);
+        askConfirm(msg, function(){ reloadApp(latest); }, { title: '更新', ok: '更新する' });
       } else {
-        if (confirm('今の版 v' + APP_VERSION + ' が最新です。\n念のため読み込み直しますか？（データは消えません）')) location.replace(location.pathname + '?t=' + Date.now() + location.hash);
+        askConfirm('今の版 v' + APP_VERSION + ' が最新です。\n念のため読み込み直しますか？（データは消えません）', function(){ reloadApp(''); }, { title: '更新', ok: '読み込み直す' });
       }
     })
     .catch(function(e){
