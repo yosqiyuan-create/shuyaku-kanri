@@ -1,6 +1,6 @@
 {
- "name": "集約管理 by Urushihara v1.2",
- "short_name": "集約管理 by Urus",
+ "name": "集約管理",
+ "short_name": "集約管理",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
