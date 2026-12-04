@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="集約管理">
 <meta name="theme-color" content="#1f4e79">
-<title>集約管理 by Urushihara v1.5</title>
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="manifest" href="manifest.json">
+<title>集約管理</title>
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-v16.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v16.png">
+<link rel="manifest" href="manifest-v16.json">
 <style>
 :root{
   --bg:#f3f5f8; --panel:#fff; --line:#c9d1db; --head:#1f4e79; --headText:#fff;
@@ -157,7 +157,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.5</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.6</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -264,7 +264,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.5';
+var APP_VERSION = '1.6';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','B','Z','LAN','HID','FD'];
 var WD = ['日','月','火','水','木','金','土'];
@@ -926,7 +926,7 @@ document.getElementById('btnUpdate').onclick = function(){
 function fitHeader(){ document.documentElement.style.setProperty('--hh', document.getElementById('hdr').offsetHeight + 'px'); }
 window.addEventListener('resize', fitHeader);
 document.getElementById('verLabel').textContent = APP_VERSION;
-document.title = '集約管理 by Urushihara v' + APP_VERSION;
+document.title = '集約管理'; // ホーム画面の名前に使われるため、名前（Urushihara）は入れない
 fitHeader();
 renderMain();
 renderDone();
