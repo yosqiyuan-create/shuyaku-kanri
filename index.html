@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="集約管理">
 <meta name="theme-color" content="#1f4e79">
-<title>集約管理 by Urushihara v1.1</title>
+<title>集約管理 by Urushihara v1.2</title>
 <style>
 :root{
   --bg:#f3f5f8; --panel:#fff; --line:#c9d1db; --head:#1f4e79; --headText:#fff;
@@ -45,14 +45,20 @@ main{padding:0 16px 40px}
 .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
 .btn.sm{padding:4px 10px;font-size:14px}
 .note{color:var(--muted);font-size:13px}
-.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px}
+.scroll{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px;max-height:calc(100vh - var(--hh,52px) - 150px);max-height:calc(100dvh - var(--hh,52px) - 150px);min-height:260px}
+.grid thead th{position:sticky;top:0;z-index:4}
+.grid thead th.stick{z-index:6;left:0}
+.grid tr.blank td{background:#fbfdf6}
+.grid tr.blank .rowbtn{visibility:hidden}
+.grid tr.flash td{animation:flash 1.6s ease-out}
+@keyframes flash{0%{background:var(--sel)}100%{}}
 table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:1180px;font-size:15px}
 .grid th,.grid td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:top;background:#fff}
 .grid th{background:#e9eef5;font-weight:600;white-space:nowrap;text-align:center;padding:8px 6px;font-size:14px}
 .grid tr:nth-child(even) td{background:var(--rowAlt)}
 .grid th:last-child,.grid td:last-child{border-right:none}
 .grid .stick{position:sticky;left:0;z-index:2}
-.grid th.stick{z-index:3}
+.grid td.stick{z-index:2}
 .grid td.c{text-align:center;vertical-align:middle}
 .grid input.cell,.grid select.cell{width:100%;border:1px solid transparent;border-radius:4px;padding:6px 6px;background:transparent;min-height:36px}
 .grid input.cell:focus,.grid select.cell:focus{outline:none;border-color:var(--accent);background:#fff}
@@ -137,7 +143,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.1</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.2</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
 </header>
@@ -150,7 +156,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 <main>
   <section class="panel" id="paneMain">
     <div class="toolbar">
-      <button class="btn primary" id="btnAddTop" type="button">＋ 行を追加</button>
+      <span class="note">マスに直接入力します。一番下の空の行に入れると、その下に次の空の行が出ます。</span>
       <span class="spacer" style="flex:1"></span>
       <button class="btn" id="btnExport" type="button">書き出し（JSON）</button>
       <button class="btn" id="btnImport" type="button">読み込み</button>
@@ -175,10 +181,8 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
         </thead>
         <tbody id="tbody"></tbody>
       </table>
-      <div class="empty-msg" id="emptyMain" style="display:none">行がありません。「＋ 行を追加」で追加してください。</div>
     </div>
-    <div class="addrow"><button class="btn primary" id="btnAddBottom" type="button">＋ 行を追加</button></div>
-    <p class="note">表は出荷日の早い順に自動で並びます（出荷日が空の行は一番下）。入力内容はこの端末に自動で保存されます。表が横に長いときは左右にスクロールできます。</p>
+    <p class="note">表は出荷日の早い順に自動で並びます（出荷日が空の行はその下、入力用の空の行は一番下）。番号・本数の欄で Enter を押すと次の行へ進みます。入力内容はこの端末に自動で保存されます。表が横に長いときは左右にスクロールできます。</p>
   </section>
 
   <section class="panel" id="paneDone" style="display:none">
@@ -238,7 +242,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.1';
+var APP_VERSION = '1.2';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','B','Z','LAN','HID','FD'];
 var WD = ['日','月','火','水','木','金','土'];
@@ -405,7 +409,7 @@ var state = load();
 var saveFailedShown = false;
 function save(){
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: '集約管理', schema: 1, savedAt: Date.now(), rows: state.rows, done: state.done }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: '集約管理', schema: 1, savedAt: Date.now(), rows: filledRows(), done: state.done }));
     saveFailedShown = false;
   } catch(e){
     if (!saveFailedShown) { saveFailedShown = true; showError('データを保存できませんでした', e); }
@@ -419,8 +423,14 @@ function remainOf(r){ var q = num(r.qty); return q == null ? null : q - partsSum
 var tbody = document.getElementById('tbody');
 
 /* 出荷日の早い順（出荷日が空の行は末尾、同じ日は追加した順） */
+function isBlank(r){
+  return !r.no && !r.kind && r.qty === '' && !r.ship && !r.slip && !r.bunno && !r.parts.length && !r.list && !r.prep;
+}
+function filledRows(){ return state.rows.filter(function(r){ return !isBlank(r); }); }
 function sortRows(){
   state.rows.sort(function(a, b){
+    var ba = isBlank(a), bb = isBlank(b);
+    if (ba !== bb) return ba ? 1 : -1;
     if (a.ship !== b.ship) {
       if (!a.ship) return 1;
       if (!b.ship) return -1;
@@ -430,14 +440,28 @@ function sortRows(){
   });
 }
 function renderMain(){
+  // 空の行は一番下に1行だけ残す
+  state.rows = filledRows();
   sortRows();
+  state.rows.push(newRow());
   tbody.textContent = '';
   state.rows.forEach(function(r){ tbody.appendChild(buildRow(r)); });
-  document.getElementById('emptyMain').style.display = state.rows.length ? 'none' : 'block';
+  updateCounts();
+}
+/* 入力のたびに呼ぶ：保存して、空の行がなくなったら下に次の空行を出す */
+function touched(r){
+  save();
+  var tr = tbody.querySelector('tr[data-id="' + r.id + '"]');
+  if (tr) tr.classList.toggle('blank', isBlank(r));
+  if (!state.rows.some(isBlank)) {
+    var nr = newRow();
+    state.rows.push(nr);
+    tbody.appendChild(buildRow(nr));
+  }
   updateCounts();
 }
 function updateCounts(){
-  document.getElementById('cntMain').textContent = state.rows.length;
+  document.getElementById('cntMain').textContent = filledRows().length;
   document.getElementById('cntDone').textContent = state.done.length;
 }
 
@@ -455,14 +479,14 @@ function dateButton(value, title, onPick){
 }
 
 function buildRow(r){
-  var tr = h('tr', { 'data-id': r.id });
+  var tr = h('tr', { 'data-id': r.id, class: isBlank(r) ? 'blank' : null });
 
   // 1. 番号
   var noIn = h('input', { class: 'cell no' + (r.no && r.no.length !== 5 ? ' invalid' : ''), type: 'text', inputmode: 'numeric', maxlength: '5', placeholder: '00000', value: r.no, autocomplete: 'off', 'aria-label': '番号' });
   noIn.addEventListener('input', function(){
     var v = digits(noIn.value, 5);
     if (v !== noIn.value) noIn.value = v;
-    r.no = v; save();
+    r.no = v; touched(r);
     noIn.classList.toggle('invalid', v.length > 0 && v.length !== 5);
   });
   noIn.title = '5桁の数字';
@@ -472,7 +496,7 @@ function buildRow(r){
     h('option', { value: '', text: '－' }),
     KINDS.map(function(k){ return h('option', { value: k, text: k }); }));
   sel.value = r.kind;
-  sel.addEventListener('change', function(){ r.kind = sel.value; save(); });
+  sel.addEventListener('change', function(){ r.kind = sel.value; touched(r); });
 
   // 7. 残り（先に作る）
   var remainTd = h('td', { class: 'c' });
@@ -491,7 +515,7 @@ function buildRow(r){
   qtyIn.addEventListener('input', function(){
     var v = digits(qtyIn.value, 7);
     if (v !== qtyIn.value) qtyIn.value = v;
-    r.qty = v === '' ? '' : parseInt(v, 10); save(); refreshRemain();
+    r.qty = v === '' ? '' : parseInt(v, 10); touched(r); refreshRemain();
   });
   qtyIn.addEventListener('change', function(){ checkKanno(r); });
 
@@ -500,7 +524,7 @@ function buildRow(r){
   var partsBox = h('div', { class: 'parts' });
   var tog = h('button', { type: 'button', class: 'toggle' + (r.bunno ? ' on' : ''), text: r.bunno ? '分納あり' : '分納なし' });
   tog.addEventListener('click', function(){
-    r.bunno = !r.bunno; save();
+    r.bunno = !r.bunno; touched(r);
     tog.className = 'toggle' + (r.bunno ? ' on' : '');
     tog.textContent = r.bunno ? '分納あり' : '分納なし';
     renderParts(); refreshRemain();
@@ -544,16 +568,16 @@ function buildRow(r){
 
   // 8, 9. チェック
   var chk1 = h('input', { type: 'checkbox', class: 'chk', 'aria-label': 'リスト確認' }); chk1.checked = r.list;
-  chk1.addEventListener('change', function(){ r.list = chk1.checked; save(); });
+  chk1.addEventListener('change', function(){ r.list = chk1.checked; touched(r); });
   var chk2 = h('input', { type: 'checkbox', class: 'chk', 'aria-label': '前準備確認' }); chk2.checked = r.prep;
-  chk2.addEventListener('change', function(){ r.prep = chk2.checked; save(); });
+  chk2.addEventListener('change', function(){ r.prep = chk2.checked; touched(r); });
 
   // 10. 完了
-  var doneBtn = h('button', { type: 'button', class: 'btn ok sm', text: '完了' });
-  doneBtn.addEventListener('click', function(){ moveToDone(r, '完了'); });
+  var doneBtn = h('button', { type: 'button', class: 'btn ok sm rowbtn', text: '完了' });
+  doneBtn.addEventListener('click', function(){ if (isBlank(r)) return; moveToDone(r, '完了'); });
 
   // 削除
-  var delBtn = h('button', { type: 'button', class: 'btn danger sm', text: '削除' });
+  var delBtn = h('button', { type: 'button', class: 'btn danger sm rowbtn', text: '削除' });
   delBtn.addEventListener('click', function(){
     var label = r.no ? ('番号 ' + r.no + ' の行') : 'この行';
     if (!confirm(label + 'を削除しますか？（完了リストには移りません）')) return;
@@ -564,8 +588,8 @@ function buildRow(r){
   tr.appendChild(h('td', { class: 'stick' }, noIn));
   tr.appendChild(h('td', null, sel));
   tr.appendChild(h('td', null, qtyIn));
-  tr.appendChild(h('td', null, dateButton(r.ship, '出荷日', function(v){ r.ship = v; sortRows(); save(); renderMain(); })));
-  tr.appendChild(h('td', null, dateButton(r.slip, '伝票日付', function(v){ r.slip = v; save(); })));
+  tr.appendChild(h('td', null, dateButton(r.ship, '出荷日', function(v){ r.ship = v; save(); renderMain(); showRow(r); })));
+  tr.appendChild(h('td', null, dateButton(r.slip, '伝票日付', function(v){ r.slip = v; touched(r); })));
   tr.appendChild(bunTd);
   tr.appendChild(remainTd);
   tr.appendChild(h('td', { class: 'c' }, chk1));
@@ -604,15 +628,25 @@ function restoreRow(r, idx){
   save(); renderMain(); renderDone();
 }
 
-function addRow(){
-  var r = newRow();
-  state.rows.push(r);
-  save(); renderMain();
+/* 並び替えで動いた行を見える位置に出して、少し光らせる */
+function showRow(r){
   var tr = tbody.querySelector('tr[data-id="' + r.id + '"]');
-  if (tr) { var inp = tr.querySelector('input.no'); if (inp) { inp.focus(); tr.scrollIntoView({ block: 'nearest' }); } }
+  if (!tr || isBlank(r)) return;
+  tr.scrollIntoView({ block: 'nearest' });
+  tr.classList.add('flash');
+  setTimeout(function(){ tr.classList.remove('flash'); }, 1700);
 }
-document.getElementById('btnAddTop').onclick = addRow;
-document.getElementById('btnAddBottom').onclick = addRow;
+/* 番号・本数の欄で Enter → 次の行の同じ欄へ */
+tbody.addEventListener('keydown', function(e){
+  if (e.key !== 'Enter' || e.isComposing) return;
+  var t = e.target;
+  if (!t.matches || !t.matches('input.no, tr > td > input.qty')) return;
+  e.preventDefault();
+  var tr = t.closest('tr'), next = tr && tr.nextElementSibling;
+  var sel = t.classList.contains('no') ? 'input.no' : 'td:nth-child(3) > input.qty';
+  if (next) { var n = next.querySelector(sel); if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } }
+  else t.blur();
+});
 
 /* ========== 完了リスト ========== */
 function renderDone(){
@@ -743,7 +777,7 @@ document.getElementById('btnExport').onclick = function(){
   try {
     var d = new Date();
     var name = 'shuyaku-kanri_' + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
-    var json = JSON.stringify({ app: '集約管理', appVersion: APP_VERSION, schema: 1, exportedAt: d.toISOString(), data: { rows: state.rows, done: state.done } }, null, 2);
+    var json = JSON.stringify({ app: '集約管理', appVersion: APP_VERSION, schema: 1, exportedAt: d.toISOString(), data: { rows: filledRows(), done: state.done } }, null, 2);
     var blob = new Blob([json], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = h('a', { href: url, download: name });
@@ -770,7 +804,7 @@ fileImport.addEventListener('change', function(){
       return;
     }
     var nd = normalize(src);
-    if (!confirm('読み込むと、今のデータ（メイン表 ' + state.rows.length + ' 件・完了リスト ' + state.done.length + ' 件）が\nファイルの内容（メイン表 ' + nd.rows.length + ' 件・完了リスト ' + nd.done.length + ' 件）に置き換わります。\nよろしいですか？')) return;
+    if (!confirm('読み込むと、今のデータ（メイン表 ' + filledRows().length + ' 件・完了リスト ' + state.done.length + ' 件）が\nファイルの内容（メイン表 ' + nd.rows.length + ' 件・完了リスト ' + nd.done.length + ' 件）に置き換わります。\nよろしいですか？')) return;
     state = nd;
     save(); renderMain(); renderDone();
     toast('読み込みました');
