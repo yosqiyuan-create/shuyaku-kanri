@@ -32,11 +32,16 @@ header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em;display:f
 header h1 small{font-size:12px;font-weight:400;opacity:.85}
 header .spacer{flex:1}
 .search{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
-.sbox{display:flex;align-items:center;background:#fff;border-radius:8px;padding:0 6px 0 10px;max-width:420px}
+.search{min-width:0;max-width:100%}
+.srow{display:flex;gap:8px;align-items:stretch;max-width:520px;width:100%;min-width:0}
+.sbox input{width:100%}
+.sbox{flex:1;display:flex;align-items:center;background:#fff;border-radius:8px;padding:0 6px 0 10px;min-width:0}
 .sbox .sicon{font-size:14px}
 .sbox input{flex:1;border:none;outline:none;padding:7px 8px;background:transparent;color:var(--text);letter-spacing:.08em;min-width:0}
 .sbox input::-webkit-search-cancel-button{display:none}
-.sclear{border:none;background:none;color:var(--muted);font-size:16px;padding:4px 6px;visibility:hidden}
+.sclear{flex-shrink:0;border:2px solid #fff;background:#fff;color:#1f4e79;font-size:16px;font-weight:700;border-radius:8px;padding:0 16px;min-height:40px;white-space:nowrap;touch-action:manipulation}
+.sclear:active{background:#dbe7f5}
+.sclear.idle{background:transparent;color:#fff;border-color:rgba(255,255,255,.6);font-weight:600}
 .sinfo{font-size:14px;display:none;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .sinfo.show{display:flex}
 .sinfo .donehit{background:#fff4d6;color:#6b4c00;border-radius:8px;padding:4px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
@@ -158,6 +163,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 /* トースト */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263238;color:#fff;padding:10px 16px;border-radius:10px;z-index:200;display:none;align-items:center;gap:12px;max-width:calc(100vw - 32px);font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .toast.show{display:flex}
+#toastMsg{flex:1;min-width:11em}
 .toast button{white-space:nowrap;flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.5);color:#ffd54f;border-radius:6px;padding:3px 10px;font-size:14px}
 @media (max-width:640px){
   header h1{font-size:18px}
@@ -172,15 +178,17 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.4</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.5</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
+   <div class="srow">
     <div class="sbox">
       <span class="sicon">🔍</span>
       <input id="q" type="search" inputmode="numeric" maxlength="5" placeholder="集約番号で検索（5桁）" autocomplete="off" aria-label="集約番号で検索">
-      <button id="qClear" type="button" class="sclear" aria-label="検索を消す">✕</button>
     </div>
+    <button id="qClear" type="button" class="sclear idle" aria-label="検索をクリア">クリア</button>
+   </div>
     <div id="qInfo" class="sinfo"></div>
   </div>
 </header>
@@ -291,7 +299,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '2.4';
+var APP_VERSION = '2.5';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','BZ','LAN','HID','FD'];
 /* 古い版（v1.8 まで）の B / Z は BZ にまとめる */
@@ -820,7 +828,7 @@ function matchNo(r, q){ return !!r.no && r.no.indexOf(q) >= 0; }
 function applySearch(){
   var q = searchQ();
   var info = document.getElementById('qInfo');
-  document.getElementById('qClear').style.visibility = q ? 'visible' : 'hidden';
+  document.getElementById('qClear').classList.toggle('idle', !q);
   var mainHits = [], doneHits = [];
   state.rows.forEach(function(r){
     var tr = tbody.querySelector('tr[data-id="' + r.id + '"]');
@@ -858,7 +866,16 @@ qIn.addEventListener('input', function(){
     if (r && document.getElementById('paneMain').style.display !== 'none') showRow(r);
   }
 });
-document.getElementById('qClear').addEventListener('click', function(){ qIn.value = ''; applySearch(); qIn.focus(); });
+/* クリア：数字を消して元の画面（メイン表・全件・先頭）に戻す */
+document.getElementById('qClear').addEventListener('click', function(){
+  qIn.value = '';
+  qIn.blur();
+  setTab('main');
+  applySearch();
+  var sc = document.querySelector('#paneMain .scroll');
+  if (sc) { sc.scrollTop = 0; sc.scrollLeft = 0; }
+  window.scrollTo(0, 0);
+});
 document.getElementById('btnClear').onclick = function(){
   if (!state.done.length) { toast('完了リストは空です'); return; }
   askConfirm('完了リストの ' + state.done.length + ' 件をすべて消します。\n元に戻せません。よろしいですか？', function(){
