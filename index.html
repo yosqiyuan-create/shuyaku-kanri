@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="集約管理">
 <meta name="theme-color" content="#1f4e79">
-<title>集約管理 by Urushihara v1.4</title>
+<title>集約管理 by Urushihara v1.5</title>
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
@@ -31,6 +31,19 @@ header{position:sticky;top:0;z-index:20;background:var(--head);color:var(--headT
 header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 header h1 small{font-size:12px;font-weight:400;opacity:.85}
 header .spacer{flex:1}
+.search{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.sbox{display:flex;align-items:center;background:#fff;border-radius:8px;padding:0 6px 0 10px;max-width:420px}
+.sbox .sicon{font-size:14px}
+.sbox input{flex:1;border:none;outline:none;padding:7px 8px;background:transparent;color:var(--text);letter-spacing:.08em;min-width:0}
+.sbox input::-webkit-search-cancel-button{display:none}
+.sclear{border:none;background:none;color:var(--muted);font-size:16px;padding:4px 6px;visibility:hidden}
+.sinfo{font-size:14px;display:none;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.sinfo.show{display:flex}
+.sinfo .donehit{background:#fff4d6;color:#6b4c00;border-radius:8px;padding:4px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.sinfo .donehit button{border:1px solid #c9a227;background:#fff;color:#6b4c00;border-radius:6px;padding:2px 8px;font-size:13px}
+.sinfo .none{background:#ffe3e3;color:#8a1c1c;border-radius:8px;padding:4px 10px}
+.card.hit{border-color:#e0a800;box-shadow:0 0 0 2px #ffe08a}
+.card .inDone{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:700;background:#e0a800;color:#fff}
 header .ver{font-size:11px;opacity:.75;align-self:flex-end;font-variant-numeric:tabular-nums}
 .hbtn{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:8px;padding:6px 12px;font-size:14px}
 .hbtn:active{background:rgba(255,255,255,.3)}
@@ -130,7 +143,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 /* トースト */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263238;color:#fff;padding:10px 16px;border-radius:10px;z-index:200;display:none;align-items:center;gap:12px;max-width:calc(100vw - 32px);font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .toast.show{display:flex}
-.toast button{background:none;border:1px solid rgba(255,255,255,.5);color:#ffd54f;border-radius:6px;padding:3px 10px;font-size:14px}
+.toast button{white-space:nowrap;flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.5);color:#ffd54f;border-radius:6px;padding:3px 10px;font-size:14px}
 @media (max-width:640px){
   header h1{font-size:18px}
   .tabs{padding:8px 8px 0}
@@ -144,9 +157,17 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.4</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.5</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
+  <div class="search">
+    <div class="sbox">
+      <span class="sicon">🔍</span>
+      <input id="q" type="search" inputmode="numeric" maxlength="5" placeholder="集約番号で検索（5桁）" autocomplete="off" aria-label="集約番号で検索">
+      <button id="qClear" type="button" class="sclear" aria-label="検索を消す">✕</button>
+    </div>
+    <div id="qInfo" class="sinfo"></div>
+  </div>
 </header>
 
 <div class="tabs">
@@ -243,7 +264,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.4';
+var APP_VERSION = '1.5';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','B','Z','LAN','HID','FD'];
 var WD = ['日','月','火','水','木','金','土'];
@@ -448,6 +469,7 @@ function renderMain(){
   tbody.textContent = '';
   state.rows.forEach(function(r){ tbody.appendChild(buildRow(r)); });
   updateCounts();
+  applySearch();
 }
 /* 入力のたびに呼ぶ：保存して、空の行がなくなったら下に次の空行を出す */
 function touched(r){
@@ -458,6 +480,7 @@ function touched(r){
     var nr = newRow();
     state.rows.push(nr);
     tbody.appendChild(buildRow(nr));
+    if (searchQ()) applySearch();
   }
   updateCounts();
 }
@@ -672,7 +695,7 @@ function renderDone(){
       if (!confirm((r.no ? '番号 ' + r.no + ' ' : '') + 'をメイン表に戻しますか？')) return;
       restoreRow(r, state.rows.length);
     });
-    box.appendChild(h('div', { class: 'card' },
+    box.appendChild(h('div', { class: 'card', 'data-id': r.id },
       h('div', { class: 'top' },
         h('span', { class: 'no', text: r.no || '（番号なし）' }),
         h('span', { class: 'badge', text: r.kind || '－' }),
@@ -682,7 +705,55 @@ function renderDone(){
   });
   document.getElementById('emptyDone').style.display = state.done.length ? 'none' : 'block';
   updateCounts();
+  applySearch();
 }
+
+/* ========== 検索（集約番号） ========== */
+var qIn = document.getElementById('q');
+function searchQ(){ return digits(qIn.value, 5); }
+function matchNo(r, q){ return !!r.no && r.no.indexOf(q) >= 0; }
+function applySearch(){
+  var q = searchQ();
+  var info = document.getElementById('qInfo');
+  document.getElementById('qClear').style.visibility = q ? 'visible' : 'hidden';
+  var mainHits = [], doneHits = [];
+  state.rows.forEach(function(r){
+    var tr = tbody.querySelector('tr[data-id="' + r.id + '"]');
+    var ok = !q || matchNo(r, q);
+    if (ok && q) mainHits.push(r);
+    if (tr) tr.style.display = ok ? '' : 'none';
+  });
+  state.done.forEach(function(r){
+    var card = document.querySelector('#doneList .card[data-id="' + r.id + '"]');
+    var ok = !q || matchNo(r, q);
+    if (ok && q) doneHits.push(r);
+    if (card) { card.style.display = ok ? '' : 'none'; card.classList.toggle('hit', !!q && ok); }
+  });
+  info.textContent = '';
+  info.classList.toggle('show', !!q);
+  if (q) {
+    info.appendChild(h('span', { text: '「' + q + '」 メイン表 ' + mainHits.length + ' 件・完了リスト ' + doneHits.length + ' 件' }));
+    if (doneHits.length) {
+      var list = doneHits.slice(0, 5).map(function(r){ return r.no + '（' + (r.doneType || '完了') + ' ' + dispDateTime(r.doneAt) + '）'; }).join('、') + (doneHits.length > 5 ? ' ほか' : '');
+      var go = h('button', { type: 'button', text: '完了リストを見る' });
+      go.addEventListener('click', function(){ setTab('done'); });
+      info.appendChild(h('span', { class: 'donehit' }, h('b', { text: '完了リストにあります：' }), list, go));
+    }
+    if (!mainHits.length && !doneHits.length) info.appendChild(h('span', { class: 'none', text: '見つかりません' }));
+  }
+  fitHeader();
+}
+qIn.addEventListener('input', function(){
+  var v = digits(qIn.value, 5);
+  if (v !== qIn.value) qIn.value = v;
+  applySearch();
+  // 5桁そろったらメイン表の該当行を見える位置へ
+  if (v.length === 5) {
+    var r = state.rows.filter(function(x){ return x.no === v; })[0];
+    if (r && document.getElementById('paneMain').style.display !== 'none') showRow(r);
+  }
+});
+document.getElementById('qClear').addEventListener('click', function(){ qIn.value = ''; applySearch(); qIn.focus(); });
 document.getElementById('btnClear').onclick = function(){
   if (!state.done.length) { toast('完了リストは空です'); return; }
   if (!confirm('完了リストの ' + state.done.length + ' 件をすべて消します。元に戻せません。よろしいですか？')) return;
