@@ -82,6 +82,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:1180px
 .grid input.no{width:84px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
 .grid input.qty{width:70px;text-align:right;font-variant-numeric:tabular-nums}
 .grid select.cell{width:84px;border-color:#dde3ea;background:#fff}
+input.dup{border-color:var(--danger)!important;background:#ffd6d6!important;color:#8a1c1c!important;font-weight:700}
 input.invalid{border-color:var(--danger)!important;background:#fff3f3!important}
 .datebtn{display:inline-flex;align-items:center;gap:4px;min-width:118px;min-height:36px;border:1px solid #dde3ea;background:#fff;border-radius:4px;padding:4px 8px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 .datebtn.empty{color:#9aa4b1}
@@ -164,7 +165,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.7</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.8</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -283,7 +284,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.7';
+var APP_VERSION = '1.8';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','B','Z','LAN','HID','FD'];
 var WD = ['日','月','火','水','木','金','土'];
@@ -525,14 +526,30 @@ function buildRow(r){
   var tr = h('tr', { 'data-id': r.id, class: isBlank(r) ? 'blank' : null });
 
   // 1. 番号
-  var noIn = h('input', { class: 'cell no' + (r.no && r.no.length !== 5 ? ' invalid' : ''), type: 'text', inputmode: 'numeric', maxlength: '5', placeholder: '00000', value: r.no, autocomplete: 'off', 'aria-label': '番号' });
+  var isDup = r.no.length === 5 && !!findDup(r.no, r);
+  var noIn = h('input', { class: 'cell no' + (r.no && r.no.length !== 5 ? ' invalid' : '') + (isDup ? ' dup' : ''), type: 'text', inputmode: 'numeric', maxlength: '5', placeholder: '00000', value: r.no, autocomplete: 'off', 'aria-label': '番号' });
+  var noBefore = r.no;   // 書き換える前の番号（重複した時に戻す）
+  noIn.addEventListener('focus', function(){ noBefore = r.no; });
   noIn.addEventListener('input', function(){
     var v = digits(noIn.value, 5);
     if (v !== noIn.value) noIn.value = v;
+    noIn.classList.remove('dup');
+    if (v.length === 5) {
+      var d = findDup(v, r);
+      if (d) {
+        // 重複は書き込み禁止：元の番号に戻して知らせる
+        var back = (noBefore && noBefore.length === 5 && findDup(noBefore, r)) ? '' : noBefore;
+        noIn.value = back; r.no = back; touched(r);
+        noIn.classList.toggle('invalid', back.length > 0 && back.length !== 5);
+        noIn.blur();
+        dupAlert(v, d, function(){ noIn.focus(); });
+        return;
+      }
+    }
     r.no = v; touched(r);
     noIn.classList.toggle('invalid', v.length > 0 && v.length !== 5);
   });
-  noIn.title = '5桁の数字';
+  noIn.title = isDup ? '集約番号が重複しています。直してください' : '5桁の数字';
 
   // 2. 種別
   var sel = h('select', { class: 'cell', 'aria-label': '種別' },
@@ -663,9 +680,32 @@ function moveToDone(r, type){
   var label = (r.no ? '番号 ' + r.no : '行') + (type === '完納' ? ' は完納したため完了リストへ移しました' : ' を完了リストへ移しました');
   toast(label, function(){ restoreRow(r, idx); });
 }
+/* 集約番号の重複を探す（自分 self は除く）。見つかれば { row, where:'main'|'done' } */
+function findDup(no, self){
+  if (!no || no.length !== 5) return null;
+  for (var i = 0; i < state.rows.length; i++) { var x = state.rows[i]; if (x !== self && x.no === no) return { row: x, where: 'main' }; }
+  for (var j = 0; j < state.done.length; j++) { var y = state.done[j]; if (y !== self && y.no === no) return { row: y, where: 'done' }; }
+  return null;
+}
+function dupAlert(no, d, after){
+  var r = d.row, msg;
+  if (d.where === 'main') {
+    msg = '集約番号 ' + no + ' はすでにメイン表にあります。\n（種別 ' + (r.kind || '－') + '・本数 ' + (r.qty === '' ? '－' : r.qty) + '・出荷日 ' + (dispDate(r.ship) || '－') + '）\n\n同じ番号は書き込めません。';
+  } else {
+    msg = '集約番号 ' + no + ' は完了リストにあります。\n（' + (r.doneType || '完了') + ' ' + dispDateTime(r.doneAt) + '）\n\n同じ番号は書き込めません。\nもう一度使う場合は、完了リストの「メイン表に戻す」を使うか、完了リストをクリアしてください。';
+  }
+  askConfirm(msg, function(){
+    if (d.where === 'main') { setTab('main'); showRow(r); }
+    else if (after) after();
+  }, { title: '集約番号の重複', ok: d.where === 'main' ? 'その行を見る' : 'OK', noCancel: true });
+}
 function restoreRow(r, idx){
   var i = state.done.indexOf(r);
   if (i < 0) return;
+  if (r.no && r.no.length === 5) {
+    var dm = state.rows.filter(function(x){ return x.no === r.no; })[0];
+    if (dm) { dupAlert(r.no, { row: dm, where: 'main' }); return; }
+  }
   state.done.splice(i, 1);
   delete r.doneAt; delete r.doneType;
   if (idx == null || idx > state.rows.length) idx = state.rows.length;
@@ -932,7 +972,13 @@ fileImport.addEventListener('change', function(){
     askConfirm('読み込むと、今のデータ（メイン表 ' + filledRows().length + ' 件・完了リスト ' + state.done.length + ' 件）が\nファイルの内容（メイン表 ' + nd.rows.length + ' 件・完了リスト ' + nd.done.length + ' 件）に置き換わります。\nよろしいですか？', function(){
       state = nd;
       save(); renderMain(); renderDone();
-      toast('読み込みました');
+      // 古いバックアップに重複があっても消さずに読み込み、赤く表示して知らせる
+      var seen = {}, dups = [];
+      state.rows.concat(state.done).forEach(function(x){
+        if (x.no && x.no.length === 5) { if (seen[x.no] && dups.indexOf(x.no) < 0) dups.push(x.no); seen[x.no] = true; }
+      });
+      if (dups.length) askConfirm('読み込みました。\nただし、次の集約番号が重複しています（メイン表では赤く表示）。直してください。\n\n' + dups.join('、'), null, { title: '集約番号の重複', noCancel: true });
+      else toast('読み込みました');
     }, { title: '読み込みの確認', ok: '置き換える' });
   };
   rd.readAsText(f, 'utf-8');
