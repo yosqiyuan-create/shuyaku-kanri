@@ -172,7 +172,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.3</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.4</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -208,10 +208,10 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
             <th>本数</th>
             <th>出荷日</th>
             <th>伝票日付</th>
-            <th>分納</th>
-            <th>残り</th>
             <th>リスト<br>確認</th>
             <th>前準備<br>確認</th>
+            <th>分納</th>
+            <th>残り</th>
             <th>完了</th>
             <th>削除</th>
           </tr>
@@ -291,7 +291,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '2.3';
+var APP_VERSION = '2.4';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','BZ','LAN','HID','FD'];
 /* 古い版（v1.8 まで）の B / Z は BZ にまとめる */
@@ -695,10 +695,10 @@ function buildRow(r){
   tr.appendChild(h('td', null, qtyIn));
   tr.appendChild(h('td', null, dateButton(r.ship, '出荷日', function(v){ r.ship = v; save(); renderMain(); showRow(r); })));
   tr.appendChild(h('td', null, dateButton(r.slip, '伝票日付', function(v){ r.slip = v; touched(r); })));
-  tr.appendChild(bunTd);
-  tr.appendChild(remainTd);
   tr.appendChild(h('td', { class: 'c' }, chk1));
   tr.appendChild(h('td', { class: 'c' }, chk2));
+  tr.appendChild(bunTd);
+  tr.appendChild(remainTd);
   tr.appendChild(h('td', { class: 'c' }, doneBtn));
   tr.appendChild(h('td', { class: 'c' }, delBtn));
   return tr;
