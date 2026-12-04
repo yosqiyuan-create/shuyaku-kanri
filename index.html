@@ -62,7 +62,7 @@ main{padding:0 16px 40px}
 .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
 .btn.sm{padding:4px 10px;font-size:14px}
 .note{color:var(--muted);font-size:13px}
-.scroll{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px;max-height:calc(100vh - var(--hh,52px) - 150px);max-height:calc(100dvh - var(--hh,52px) - 150px);min-height:260px}
+.scroll{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px;max-height:calc(100vh - var(--hh,52px) - 150px);min-height:260px}
 .grid thead th{position:sticky;top:0;z-index:4}
 .grid thead th.stick{z-index:6;left:0}
 .grid tr.blank td{background:#fbfdf6}
@@ -87,8 +87,11 @@ input.invalid{border-color:var(--danger)!important;background:#fff3f3!important}
 .datebtn{display:inline-flex;align-items:center;gap:4px;min-width:118px;min-height:36px;border:1px solid #dde3ea;background:#fff;border-radius:4px;padding:4px 8px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 .datebtn.empty{color:#9aa4b1}
 .datebtn::before{content:"📅";font-size:13px}
-.toggle{border:1px solid #c9d1db;border-radius:16px;padding:4px 12px;background:#eef1f5;color:var(--muted);font-size:14px;white-space:nowrap;min-height:32px}
-.toggle.on{background:#fff4d6;border-color:#e0a800;color:#8a6200;font-weight:600}
+.btog{min-width:104px;min-height:44px;padding:0 14px;border:2px solid #b8c2cf;border-radius:10px;background:#eef1f5;color:#4a5563;font-size:16px;font-weight:600;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btog{background:#fff;border-color:#e0a800;color:#8a6200}
+.bcancel{border:none;background:none;color:var(--muted);font-size:13px;text-decoration:underline;padding:6px 2px;touch-action:manipulation}
+.bhead{display:flex;align-items:center;gap:8px;font-weight:700;color:#8a6200}
+.btog:active{transform:scale(.97)}
 .parts{margin-top:6px;display:flex;flex-direction:column;gap:4px}
 .part{display:flex;align-items:center;gap:4px}
 .part .pidx{color:var(--muted);font-size:12px;width:18px;text-align:right}
@@ -169,7 +172,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.0</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">2.3</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -288,7 +291,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '2.0';
+var APP_VERSION = '2.3';
 var STORAGE_KEY = 'shuyakuKanri.data';
 var KINDS = ['ST','BZ','LAN','HID','FD'];
 /* 古い版（v1.8 まで）の B / Z は BZ にまとめる */
@@ -600,20 +603,33 @@ function buildRow(r){
   // 6. 分納
   var bunTd = h('td');
   var partsBox = h('div', { class: 'parts' });
-  var tog = h('button', { type: 'button', class: 'toggle' + (r.bunno ? ' on' : ''), text: r.bunno ? '分納あり' : '分納なし' });
-  tog.addEventListener('click', function(){
-    r.bunno = !r.bunno;
+  // 分納の切り替え：「なし」「あり」の2つのボタン（押した方になる。iPhone でも確実に押せるよう大きめ）
+  // 分納は「分納あり」ボタン1つだけ。押すと分納の記録欄が出て、ボタンは消える
+  var tog = h('button', { type: 'button', class: 'btog', text: '分納あり' });
+  var cancelB = h('button', { type: 'button', class: 'bcancel', text: '分納をやめる' });
+  var bhead = h('div', { class: 'bhead' }, h('span', { text: '分納' }), cancelB);
+  function paintSeg(){ tog.style.display = r.bunno ? 'none' : ''; bhead.style.display = r.bunno ? '' : 'none'; }
+  paintSeg();
+  function setBunno(on){
+    if (r.bunno === on) { paintSeg(); return; }
+    r.bunno = on;
     if (r.bunno && !r.parts.length) r.parts.push({ id: uid(), date: todayISO(), qty: '' });   // すぐ納品本数を入れられるように1件目を出す
     if (!r.bunno) r.parts = r.parts.filter(function(x){ return x.qty !== ''; });            // 何も入れていない記録は消す
     touched(r);
-    tog.className = 'toggle' + (r.bunno ? ' on' : '');
-    tog.textContent = r.bunno ? '分納あり' : '分納なし';
+    paintSeg();
     renderParts(); refreshRemain();
     if (r.bunno) {
       var first = partsBox.querySelector('input.qty');
       if (first && first.value === '') first.focus();
       checkKanno(r);
     }
+  }
+  tog.addEventListener('click', function(e){ e.preventDefault(); setBunno(true); });
+  cancelB.addEventListener('click', function(e){
+    e.preventDefault();
+    var recorded = r.parts.some(function(x){ return x.qty !== ''; });
+    if (!recorded) { setBunno(false); return; }
+    askConfirm('分納をやめますか？\n入力した分納の記録は消えます。', function(){ r.parts = []; setBunno(false); }, { ok: 'やめる', danger: true });
   });
   function renderParts(){
     partsBox.textContent = '';
@@ -650,6 +666,7 @@ function buildRow(r){
     partsBox.appendChild(h('div', null, add));
   }
   bunTd.appendChild(tog);
+  bunTd.appendChild(bhead);
   bunTd.appendChild(partsBox);
   renderParts(); refreshRemain();
 
