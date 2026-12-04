@@ -165,7 +165,7 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 </head>
 <body>
 <header id="hdr">
-  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.8</span></small></h1>
+  <h1>集約管理 <small>by Urushihara v<span id="verLabel">1.9</span></small></h1>
   <span class="spacer"></span>
   <button class="hbtn" id="btnUpdate" type="button">⟳ 更新</button>
   <div class="search">
@@ -284,9 +284,11 @@ input[type=checkbox].chk{width:24px;height:24px;accent-color:var(--ok);cursor:po
 (function(){
 'use strict';
 
-var APP_VERSION = '1.8';
+var APP_VERSION = '1.9';
 var STORAGE_KEY = 'shuyakuKanri.data';
-var KINDS = ['ST','B','Z','LAN','HID','FD'];
+var KINDS = ['ST','BZ','LAN','HID','FD'];
+/* 古い版（v1.8 まで）の B / Z は BZ にまとめる */
+function normKind(k){ k = String(k || '').trim().toUpperCase(); if (k === 'B' || k === 'Z' || k === 'B・Z' || k === 'B/Z' || k === 'B Z') k = 'BZ'; return KINDS.indexOf(k) >= 0 ? k : ''; }
 var WD = ['日','月','火','水','木','金','土'];
 
 /* ========== エラー表示 ========== */
@@ -411,7 +413,7 @@ function normRow(r){
   return {
     id: r.id ? String(r.id) : uid(),
     no: digits(r.no, 5),
-    kind: KINDS.indexOf(r.kind) >= 0 ? r.kind : '',
+    kind: normKind(r.kind),
     qty: (r.qty === '' || r.qty == null) ? '' : (num(r.qty) == null ? '' : num(r.qty)),
     ship: parseISO(r.ship) ? r.ship : '',
     slip: parseISO(r.slip) ? r.slip : '',
